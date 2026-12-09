@@ -1,0 +1,102 @@
+
+---
+version: "2.1"
+services:
+  swag:
+    image: lscr.io/linuxserver/swag
+    container_name: swag
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - URL=zhanaya67.kitek-pg.ru
+      - SUBDOMAINS=api1,api2
+      - VALIDATION=http
+      - EMAIL=${EMAIL}
+    volumes:
+      - ./swag:/config
+    ports:
+      - 443:443
+      - 80:80 #optional
+    restart: unless-stopped
+    networks:
+      - app1
+      - api1
+      - api2
+
+  
+  #bloglite:
+    #image: 'zot.huijzer.xyz/bloglite:3'
+    #container_name: 'bloglite'
+    #environment:
+      #BLOGLITE_USERNAME: 'john'
+      #BLOGLITE_DOMAIN: 'example.com'
+    #env_file:
+      # Contains `BLOGLITE_PASSWORD="<PASSWORD>"`.
+      #- 'BLOGLITE_PASSWORD.env'
+    #ports:
+      #- '3000:3000'
+    #volumes:
+      # Stores the SQLite database.
+      # Обратите внимание: docker compose выполняется из /srv/app, 
+      # поэтому данные сохранятся в /srv/app/data
+      #- './data:/data:rw'
+    #healthcheck:
+      #test: ['CMD', '/bloglite', 'check-health']
+    #logging:
+      #driver: 'json-file'
+      #options:
+        #max-size: '5m'
+        #max-file: '10'
+        #restart: 'unless-stopped'
+
+  feedback-api:
+    build:
+      context: ./feedback-api
+      dockerfile: Dockerfile
+    container_name: feedback-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT_FEEDBACK_BACKEND}
+      DATA_DIR: /app/data
+      JWT_SECRET: ${JWT_SECRET_FEEDBACK_BACKEND}
+    volumes:
+      - ./feedback-api:/app/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) +
+          '/api/stats').then(r => process.exit(r.ok ? 0 : 1)).catch(() =>
+          process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks: 
+      - api1
+
+  marketplace-api:
+    build:
+      context: ./marketplace-api
+      dockerfile: Dockerfile
+    image: marketplace-api:latest
+    container_name: marketplace-api
+    restart: unless-stopped
+    environment:
+        NODE_ENV: production
+    volumes:
+        - ./marketplace-api/data:/app/data
+    networks:
+        - api2
+
+networks:
+  app1:
+    name: app1
+  api1:
+   name: api1
+  api2:
+      name: api2
